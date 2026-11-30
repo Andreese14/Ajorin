@@ -22,7 +22,8 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Use POST' });
   }
 
-  const { city, profile, excludeNames, tripDuration } = req.body || {};
+  const { city, profile: baseProfile, excludeNames, tripDuration, startDate, endDate, dayOffset, budgetMode, companions } = req.body || {};
+  const profile = baseProfile && mergeCompanions(baseProfile, companions);
 
   if (!city || !profile) {
     return res.status(400).json({ error: 'Missing city or profile in request body' });
@@ -48,7 +49,9 @@ export default async function handler(req, res) {
     const recreationResults = recreationResultSets.flat();
 
     const candidates = [...foodResults, ...shopResults, ...activityResults, ...cultureResults, ...recreationResults]
-      .filter(p => p.businessStatus !== 'CLOSED_PERMANENTLY');
+      .filter(p => p.businessStatus !== 'CLOSED_PERMANENTLY')
+      // Budget mode drops the two most expensive tiers. Venues with no price data are kept.
+      .filter(p => !budgetMode || p.priceLevel == null || p.priceLevel <= 2);
 
     if (candidates.length === 0) {
       return res.status(200).json({
@@ -58,8 +61,44 @@ export default async function handler(req, res) {
     }
 
     // ── Step 2: Ask Gemini to bundle these into day-by-day plans + a real letter ──
-    const dayCount = resolveDayCount(tripDuration);
-    const matched = await matchWithGemini(profile, city, candidates, excludeNames || [], dayCount);
+    const trip = resolveTrip({ tripDuration, startDate, endDate, dayOffset });
+    const dayCount = trip.dayCount;
+
+    // Real-world context for the chosen dates: weather + live events.
+    // Both are best-effort. If either source is unavailable we still return the itinerary.
+    const geo = await geocodeCity(city);
+    const [weather, events] = await Promise.all([
+      geo && trip.dates.length ? fetchWeather(geo, trip.dates) : {},
+      geo && trip.dates.length ? fetchEvents(geo, trip.dates, profile) : { list: [], source: null }
+    ]);
+
+    const matched = await matchWithGemini(profile, city, candidates, excludeNames || [], dayCount, trip.dates, weather, { budgetMode: !!budgetMode, companions: cleanCompanions(companions) });
+
+    // Price tier per stop comes from Google Places data, attached in code (never from the model).
+    (matched.days || []).forEach(day => {
+      (day.stops || []).forEach(stop => {
+        const c = candidates.find(x => x.name === stop.name);
+        stop.price = c && c.priceLevel != null ? c.priceLevel : null;
+      });
+      day.costFeel = costFeel(day.stops || []);
+    });
+    // Arrival facts only on the first request for a trip, not on extensions
+    if (!(parseInt(dayOffset, 10) > 0) && geo) matched.arrival = arrivalFacts(geo.country);
+    matched.budgetMode = !!budgetMode;
+    matched.companions = cleanCompanions(companions).map(c => c.name);
+
+    // Attach dates, weather and events in code, not via the model, so they are always real data.
+    (matched.days || []).forEach((day, i) => {
+      const date = trip.dates[i];
+      if (!date) return;
+      day.date = date;
+      if (weather[date]) day.weather = weather[date];
+      day.events = events.list.filter(e => e.date === date).slice(0, 3);
+    });
+    matched.events = events.list;
+    matched.eventsSource = events.source;
+    matched.startDate = trip.dates[0] || null;
+    matched.endDate = trip.dates[trip.dates.length - 1] || null;
 
     // Safety net: wherever Google Places has a real editorial summary for a
     // matched venue, prefer that over Gemini's guess — keeps "about this
@@ -85,17 +124,241 @@ export default async function handler(req, res) {
 
 // ── Query builders ──
 
-// Maps the selected trip length to an actual number of days to generate.
-// "Month or More" is capped at 14 for now on the free path — anything
-// beyond that is exactly what the "Get 7 More Days" extension button is for,
-// which is also the natural place to introduce paid tiers later.
+// Works out how many days to build, and which calendar dates they fall on.
+// Real dates win over the length slider. Capped at 14 days per request on the free path;
+// the "Get 7 More Days" extension continues from where the last request ended.
+const MAX_DAYS = 14;
+
+function parseISO(d) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return null;
+  const t = new Date(d + 'T00:00:00Z');
+  return isNaN(t.getTime()) ? null : t;
+}
+function toISO(t) { return t.toISOString().slice(0, 10); }
+function addDays(t, n) { const x = new Date(t.getTime()); x.setUTCDate(x.getUTCDate() + n); return x; }
+
+function resolveTrip({ tripDuration, startDate, endDate, dayOffset }) {
+  const start = parseISO(startDate);
+  const end = parseISO(endDate);
+  const offset = Math.max(0, parseInt(dayOffset, 10) || 0);
+
+  if (start) {
+    let count;
+    if (offset > 0) count = 7; // extension
+    else if (end && end >= start) count = Math.round((end - start) / 86400000) + 1;
+    else count = resolveDayCount(tripDuration);
+    count = Math.max(1, Math.min(count, MAX_DAYS));
+    const first = addDays(start, offset);
+    const dates = Array.from({ length: count }, (_, i) => toISO(addDays(first, i)));
+    return { dayCount: count, dates };
+  }
+  return { dayCount: resolveDayCount(tripDuration), dates: [] };
+}
+
 function resolveDayCount(tripDuration) {
   const d = (tripDuration || '').toLowerCase();
   if (d.includes('few days')) return 3;
   if (d.includes('one week')) return 7;
   if (d.includes('two weeks')) return 14;
-  if (d.includes('month')) return 14; // capped — use "Get 7 More Days" for anything beyond this
+  if (d.includes('month')) return 14; // capped. "Get 7 More Days" covers anything beyond this
   return 7; // sensible default if duration wasn't provided
+}
+
+
+// ── Price tiers, companions, arrival facts ──
+
+const PRICE_TIERS = {
+  PRICE_LEVEL_FREE: 0, PRICE_LEVEL_INEXPENSIVE: 1, PRICE_LEVEL_MODERATE: 2,
+  PRICE_LEVEL_EXPENSIVE: 3, PRICE_LEVEL_VERY_EXPENSIVE: 4
+};
+
+// "Day cost feel": the average tier of the stops that have price data, as $ symbols.
+// This is a relative feel (local to the city), not a currency amount.
+function costFeel(stops) {
+  const tiers = stops.map(s => s.price).filter(t => t != null);
+  const paid = tiers.filter(t => t > 0);
+  if (!tiers.length) return null;
+  if (!paid.length) return { symbols: 'Free', priced: tiers.length, total: stops.length };
+  const avg = Math.max(1, Math.min(4, Math.round(paid.reduce((a, b) => a + b, 0) / paid.length)));
+  return { symbols: '$'.repeat(avg), priced: tiers.length, total: stops.length };
+}
+
+function cleanCompanions(companions) {
+  if (!Array.isArray(companions)) return [];
+  return companions.slice(0, 4).map(c => ({
+    name: String((c && c.name) || 'Travel buddy').slice(0, 30),
+    interests: String((c && c.interests) || '').slice(0, 200),
+    dietary: String((c && c.dietary) || '').slice(0, 100)
+  }));
+}
+
+// Group trips: search for places that suit everyone, by merging interests and dietary needs.
+function mergeCompanions(profile, companions) {
+  const cs = cleanCompanions(companions);
+  if (!cs.length) return profile;
+  const join = (a, b) => [a, b].filter(Boolean).join(', ');
+  return {
+    ...profile,
+    interests: cs.reduce((acc, c) => join(acc, c.interests), profile.interests || ''),
+    dietary: cs.reduce((acc, c) => join(acc, c.dietary), profile.dietary || '')
+  };
+}
+
+// Practical country facts. Static, and shown with a "double-check" note in the UI.
+const COUNTRY_FACTS = {
+  US: { country: 'United States', emergency: '911', plug: 'A / B', voltage: '120V' },
+  CA: { country: 'Canada', emergency: '911', plug: 'A / B', voltage: '120V' },
+  GB: { country: 'United Kingdom', emergency: '999 or 112', plug: 'G', voltage: '230V' },
+  NG: { country: 'Nigeria', emergency: '112', plug: 'D / G', voltage: '230V' },
+  GH: { country: 'Ghana', emergency: '112', plug: 'D / G', voltage: '230V' },
+  KE: { country: 'Kenya', emergency: '999 or 112', plug: 'G', voltage: '240V' },
+  ZA: { country: 'South Africa', emergency: '112 (mobile)', plug: 'M / N', voltage: '230V' },
+  FR: { country: 'France', emergency: '112', plug: 'C / E', voltage: '230V' },
+  DE: { country: 'Germany', emergency: '112', plug: 'C / F', voltage: '230V' },
+  ES: { country: 'Spain', emergency: '112', plug: 'C / F', voltage: '230V' },
+  IT: { country: 'Italy', emergency: '112', plug: 'C / F / L', voltage: '230V' },
+  JP: { country: 'Japan', emergency: '110 police, 119 fire/ambulance', plug: 'A / B', voltage: '100V' },
+  AE: { country: 'United Arab Emirates', emergency: '999', plug: 'G', voltage: '230V' },
+  MX: { country: 'Mexico', emergency: '911', plug: 'A / B', voltage: '127V' },
+  AU: { country: 'Australia', emergency: '000', plug: 'I', voltage: '230V' },
+  IN: { country: 'India', emergency: '112', plug: 'C / D / M', voltage: '230V' }
+};
+function arrivalFacts(countryCode) {
+  return COUNTRY_FACTS[countryCode] || null;
+}
+
+// ── Dates, weather and events ──
+
+async function fetchJSON(url, opts = {}, ms = 6000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { ...opts, signal: ctl.signal });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Open-Meteo geocoding: free, no key.
+async function geocodeCity(city) {
+  const name = String(city).split(',')[0].trim();
+  const data = await fetchJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1&language=en&format=json`);
+  const g = data && data.results && data.results[0];
+  if (!g) return null;
+  return { lat: g.latitude, lon: g.longitude, country: g.country_code || '', name: g.name };
+}
+
+const WMO = (c) => {
+  if (c === 0) return { label: 'Clear', icon: '☀️', wet: false };
+  if (c <= 2) return { label: 'Partly cloudy', icon: '⛅', wet: false };
+  if (c === 3) return { label: 'Overcast', icon: '☁️', wet: false };
+  if (c === 45 || c === 48) return { label: 'Foggy', icon: '🌫️', wet: false };
+  if (c >= 51 && c <= 57) return { label: 'Drizzle', icon: '🌦️', wet: true };
+  if (c >= 61 && c <= 67) return { label: 'Rain', icon: '🌧️', wet: true };
+  if (c >= 71 && c <= 77) return { label: 'Snow', icon: '❄️', wet: true };
+  if (c >= 80 && c <= 82) return { label: 'Showers', icon: '🌧️', wet: true };
+  if (c >= 85 && c <= 86) return { label: 'Snow showers', icon: '🌨️', wet: true };
+  if (c >= 95) return { label: 'Thunderstorms', icon: '⛈️', wet: true };
+  return { label: 'Mixed', icon: '🌤️', wet: false };
+};
+
+// Open-Meteo forecasts reach about 16 days ahead. Dates beyond that simply get no weather
+// (the UI says so); we never guess.
+async function fetchWeather(geo, dates) {
+  if (!dates.length) return {};
+  const today = toISO(new Date());
+  const limit = toISO(addDays(new Date(), 15));
+  const usable = dates.filter(d => d >= today && d <= limit);
+  if (!usable.length) return {};
+  const fahrenheit = geo.country === 'US';
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${geo.lat}&longitude=${geo.lon}` +
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max` +
+    `&temperature_unit=${fahrenheit ? 'fahrenheit' : 'celsius'}&timezone=auto` +
+    `&start_date=${usable[0]}&end_date=${usable[usable.length - 1]}`;
+  const data = await fetchJSON(url);
+  const d = data && data.daily;
+  if (!d || !d.time) return {};
+  const out = {};
+  d.time.forEach((date, i) => {
+    const w = WMO(d.weather_code[i]);
+    out[date] = {
+      label: w.label, icon: w.icon, wet: w.wet || (d.precipitation_probability_max[i] || 0) >= 60,
+      high: Math.round(d.temperature_2m_max[i]), low: Math.round(d.temperature_2m_min[i]),
+      rain: d.precipitation_probability_max[i] ?? null, unit: fahrenheit ? 'F' : 'C'
+    };
+  });
+  return out;
+}
+
+// Maps the person's saved interests to event categories, then scores real events against them.
+// Events come from Ticketmaster's Discovery API (needs TICKETMASTER_API_KEY).
+// Coverage is strongest in the US, Canada, UK and Europe. Where there is no coverage,
+// we return an empty list and say so. Events are never invented.
+const INTEREST_MAP = [
+  { re: /tennis|golf|football|basketball|soccer|live sports|team sports|sports|skiing/, segment: 'Sports', reason: 'live sports' },
+  { re: /nightlife|live music|music|concert|dj|jazz/, segment: 'Music', reason: 'live music' },
+  { re: /museum|history|art|theatre|theater|culture|comedy|creative/, segment: 'Arts & Theatre', reason: 'arts and culture' },
+  { re: /film|movie|cinema/, segment: 'Film', reason: 'film' }
+];
+
+function interestSegments(profile) {
+  const text = [profile.interests, profile.culture_draw, profile.budget, profile.becoming].join(' ').toLowerCase();
+  const hits = INTEREST_MAP.filter(m => m.re.test(text));
+  // Everyone gets a little music + arts so the list is never empty for a thin profile
+  const defaults = INTEREST_MAP.filter(m => m.segment === 'Music' || m.segment === 'Arts & Theatre');
+  return { matched: hits, queried: Array.from(new Set([...hits, ...defaults].map(m => m.segment))).slice(0, 4), all: [...hits, ...defaults] };
+}
+
+async function fetchEvents(geo, dates, profile) {
+  const key = process.env.TICKETMASTER_API_KEY;
+  if (!key || !dates.length) return { list: [], source: null };
+  const { matched, queried } = interestSegments(profile);
+  const start = `${dates[0]}T00:00:00Z`;
+  const end = `${dates[dates.length - 1]}T23:59:59Z`;
+
+  const results = await Promise.all(queried.map(seg => {
+    const url = 'https://app.ticketmaster.com/discovery/v2/events.json?' + new URLSearchParams({
+      apikey: key, latlong: `${geo.lat},${geo.lon}`, radius: '40', unit: 'miles',
+      startDateTime: start, endDateTime: end, segmentName: seg, size: '12', sort: 'relevance,desc', locale: '*'
+    });
+    return fetchJSON(url);
+  }));
+
+  const seen = new Set();
+  const list = [];
+  results.forEach((r, i) => {
+    const seg = queried[i];
+    const isMatch = matched.some(m => m.segment === seg);
+    const reason = (matched.find(m => m.segment === seg) || {}).reason;
+    ((r && r._embedded && r._embedded.events) || []).forEach(ev => {
+      if (!ev.id || seen.has(ev.id)) return;
+      seen.add(ev.id);
+      const date = ev.dates && ev.dates.start && ev.dates.start.localDate;
+      if (!date) return;
+      const venue = ev._embedded && ev._embedded.venues && ev._embedded.venues[0];
+      const price = ev.priceRanges && ev.priceRanges[0];
+      const cls = ev.classifications && ev.classifications[0];
+      list.push({
+        id: ev.id,
+        name: ev.name,
+        date,
+        time: ev.dates.start.localTime ? ev.dates.start.localTime.slice(0, 5) : '',
+        venue: venue ? venue.name : '',
+        category: (cls && cls.genre && cls.genre.name && cls.genre.name !== 'Undefined') ? cls.genre.name : seg,
+        url: ev.url,
+        price: price ? { min: Math.round(price.min), max: Math.round(price.max), currency: price.currency } : null,
+        // Real signal only: this came from a category the person's interests map to
+        match: isMatch ? `Because you like ${reason}` : null,
+        score: isMatch ? 2 : 1
+      });
+    });
+  });
+  list.sort((a, b) => b.score - a.score || a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+  return { list: list.slice(0, 30).map(({ score, ...e }) => e), source: 'Ticketmaster' };
 }
 
 function buildFoodQuery(profile, city) {
@@ -204,7 +467,7 @@ async function searchPlaces(query, apiKey) {
     headers: {
       'Content-Type': 'application/json',
       'X-Goog-Api-Key': apiKey,
-      'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.rating,places.businessStatus,places.editorialSummary,places.types'
+      'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.rating,places.businessStatus,places.editorialSummary,places.types,places.priceLevel'
     },
     body: JSON.stringify({ textQuery: query, maxResultCount: 18 })
   });
@@ -220,16 +483,33 @@ async function searchPlaces(query, apiKey) {
     address: p.formattedAddress || '',
     rating: p.rating || null,
     businessStatus: p.businessStatus || 'OPERATIONAL',
-    summary: p.editorialSummary?.text || ''
+    summary: p.editorialSummary?.text || '',
+    priceLevel: PRICE_TIERS[p.priceLevel] ?? null
   }));
 }
 
-async function matchWithGemini(profile, city, candidates, excludeNames, dayCount) {
+async function matchWithGemini(profile, city, candidates, excludeNames, dayCount, dates, weather, opts = {}) {
   const firstName = (profile.name || '').trim().split(/\s+/)[0] || 'Traveler';
   const isExtension = excludeNames && excludeNames.length > 0;
 
   const exclusionBlock = isExtension
     ? `\n\nIMPORTANT: This person already has an itinerary using these venues — do NOT reuse any of them, pick entirely different ones from the list below:\n${JSON.stringify(excludeNames, null, 2)}\n`
+    : '';
+
+  const dayContext = (dates || []).map((d, i) => {
+    const w = weather && weather[d];
+    const dow = new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+    return `Day ${i + 1}: ${dow} ${d}` + (w ? ` — ${w.label}, high ${w.high}\u00b0${w.unit}, ${w.rain ?? 0}% chance of rain${w.wet ? ' (WET DAY)' : ''}` : '');
+  }).join('\n');
+  const dateBlock = dayContext
+    ? `\n\nThe trip runs on these real dates. Use them: on a WET DAY lean toward indoor or covered stops, on clear days lean outdoors, and let the day of the week shape the plan (weekend markets, quieter weekdays). Never state a weather figure yourself; the app shows it.\n${dayContext}\n`
+    : '';
+
+  const groupBlock = (opts.companions && opts.companions.length)
+    ? `\n\nThis is a GROUP trip. ${firstName} is travelling with: ${opts.companions.map(c => c.name + (c.interests ? ' (into ' + c.interests + ')' : '') + (c.dietary ? ' (dietary: ' + c.dietary + ')' : '')).join('; ')}. Pick stops that work for everyone, balance whose tastes lead from day to day, respect every dietary need, and in each "why" say who the stop is especially for (e.g. "for Maya's love of museums").\n`
+    : '';
+  const budgetBlock = opts.budgetMode
+    ? `\n\nBUDGET MODE is on: prefer free and low-cost venues, favour markets, parks, walks and street food over splurges, and say in the "why" when a pick is easy on the wallet.\n`
     : '';
 
   const prompt = `You are Ajorin, a personalized travel discovery assistant. Your voice is warm, specific, and conversational — like a knowledgeable local friend, never a generic travel guide. Never say "Day 1: Where to eat" type labels — write like you're texting a friend a real plan.
@@ -239,7 +519,7 @@ ${JSON.stringify(profile, null, 2)}
 
 Here is a real, current list of venues in ${city} (from Google Places, so these are genuinely open right now):
 ${JSON.stringify(candidates, null, 2)}
-${exclusionBlock}
+${exclusionBlock}${dateBlock}${groupBlock}${budgetBlock}
 Build a ${dayCount}-day plan using ONLY the venues in the list above — never invent places not listed. Each day should bundle 5 real stops that make sense together for that day (a coffee spot, a meal, a shop or market, an activity or landmark, and one "local secret" pick), written with a short, warm reason each was picked for ${firstName} specifically. Do not repeat the same venue across different days.
 
 If this person's profile states a specific culture or heritage, treat that as a real signal — actively look for and prioritize any venues in the list above that connect to it (restaurants, markets, cultural spots), rather than defaulting only to generic popular picks. Don't force it if nothing relevant exists in the list, but don't ignore it either.
