@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Shared Discovery Brief — Ajorin</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,400&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'DM Sans',system-ui,sans-serif;background:#0B0B0F;color:#F7F4EE;font-size:16px;line-height:1.5}
+:root{
+  --ink:#0B0B0F; --white:#FFFFFF; --terra:#5C5CA8; --gold:#B8963E; --mist:rgba(255,255,255,0.12); --fog:#9E9A93;
+  --serif:'Cormorant Garamond',Georgia,serif; --sans:'DM Sans',system-ui,sans-serif; --mono:'DM Mono',monospace;
+}
+.bp-wrap{max-width:480px;margin:0 auto;padding:2rem 1rem 4rem}
+
+.top-logo{text-align:center;margin-bottom:1.5rem;font-family:var(--serif);font-size:1.4rem;font-weight:600}
+.top-logo span{color:var(--terra)}
+.top-note{text-align:center;font-family:var(--mono);font-size:0.6rem;letter-spacing:0.14em;text-transform:uppercase;color:var(--fog);margin-bottom:2rem}
+
+.bp-pass{background:var(--white);color:var(--ink);border-radius:18px;box-shadow:0 16px 40px rgba(0,0,0,0.35);overflow:hidden;margin-bottom:1.6rem}
+.bp-top{background-size:cover;background-position:center;position:relative;padding:1.4rem 1.5rem 1.6rem}
+.bp-top::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg, rgba(92,92,168,0.88) 0%, rgba(24,24,24,0.82) 100%)}
+.bp-top > *{position:relative;z-index:1}
+.bp-brand{display:flex;justify-content:space-between;align-items:center;margin-bottom:1.2rem}
+.bp-logo{font-family:var(--serif);font-size:1.15rem;font-weight:600;color:#fff}
+.bp-logo span{color:#D4C896}
+.bp-flightno{font-family:var(--mono);font-size:0.65rem;letter-spacing:0.06em;color:rgba(255,255,255,0.75)}
+.bp-welcome{font-family:var(--mono);font-size:0.62rem;letter-spacing:0.14em;text-transform:uppercase;color:#D4C896;text-align:center;margin-bottom:0.6rem}
+.bp-route{display:flex;align-items:center;justify-content:space-between;margin-bottom:0.3rem}
+.bp-route-point{text-align:center}
+.bp-route-code{font-family:var(--serif);font-size:1.9rem;font-style:italic;color:#fff;line-height:1}
+.bp-route-city{font-family:var(--mono);font-size:0.6rem;letter-spacing:0.05em;text-transform:uppercase;color:rgba(255,255,255,0.7);margin-top:0.2rem}
+.bp-route-line{flex:1;display:flex;align-items:center;padding:0 0.8rem;position:relative;top:-8px}
+.bp-route-track{flex:1;height:1px;background:repeating-linear-gradient(to right, rgba(255,255,255,0.6) 0, rgba(255,255,255,0.6) 4px, transparent 4px, transparent 8px)}
+.bp-plane{font-size:1rem;transform:rotate(90deg);margin:0 0.3rem}
+.bp-perf{position:relative;height:0;border-top:2px dashed var(--mist);margin:0}
+.bp-perf::before,.bp-perf::after{content:'';position:absolute;top:-11px;width:22px;height:22px;border-radius:50%;background:var(--ink)}
+.bp-perf::before{left:-11px}
+.bp-perf::after{right:-11px}
+.bp-stub{padding:1.1rem 1.5rem;display:flex;justify-content:space-between;align-items:center}
+.bp-stub-item{text-align:center}
+.bp-stub-lbl{font-family:var(--mono);font-size:0.55rem;letter-spacing:0.06em;text-transform:uppercase;color:var(--fog)}
+.bp-stub-val{font-family:var(--serif);font-size:1.15rem;font-style:italic;color:var(--terra);margin-top:0.15rem}
+.bp-stub-div{width:1px;height:28px;background:var(--mist)}
+
+.bp-ticket-row{display:flex;gap:0.6rem;margin-bottom:1.6rem;overflow-x:auto;padding-bottom:0.3rem}
+.bp-ticket{flex-shrink:0;position:relative;background:var(--white);color:var(--ink);border:1.5px solid var(--mist);border-radius:10px;padding:0.55rem 1rem 0.55rem 1.3rem;cursor:pointer}
+.bp-ticket::before{content:'';position:absolute;left:-5px;top:50%;transform:translateY(-50%);width:10px;height:10px;border-radius:50%;background:var(--ink);border:1.5px solid var(--mist)}
+.bp-ticket.active{background:var(--terra);border-color:var(--terra)}
+.bp-ticket.active::before{border-color:var(--terra)}
+.bp-ticket-day{font-family:var(--mono);font-size:0.58rem;color:var(--fog);text-transform:uppercase}
+.bp-ticket.active .bp-ticket-day{color:rgba(255,255,255,0.75)}
+.bp-ticket-theme{font-family:var(--serif);font-size:0.85rem;font-style:italic;color:var(--ink);white-space:nowrap}
+.bp-ticket.active .bp-ticket-theme{color:#fff}
+
+.bp-journey{position:relative;padding-left:0.5rem}
+.bp-journey-track{position:absolute;left:33px;top:28px;bottom:28px;width:1.5px;background:repeating-linear-gradient(to bottom, var(--terra) 0, var(--terra) 5px, transparent 5px, transparent 10px)}
+.bp-stop{display:flex;gap:1rem;margin-bottom:1.3rem;position:relative}
+.bp-stop-marker{width:66px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;padding-top:0.3rem}
+.bp-stop-dot{width:14px;height:14px;border-radius:50%;background:var(--terra);border:3px solid var(--ink);box-shadow:0 0 0 1.5px var(--terra)}
+.bp-stop.bp-final .bp-stop-dot{background:var(--gold);box-shadow:0 0 0 1.5px var(--gold)}
+.bp-stop-card{flex:1;background:var(--white);color:var(--ink);border:1px solid var(--mist);border-radius:14px;overflow:hidden}
+.bp-stop-head{display:flex;gap:0.7rem;align-items:center;padding:0.9rem 1rem 0.3rem}
+.bp-stop-icon{width:36px;height:36px;border-radius:9px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:1.1rem}
+.bp-stop-cat{font-family:var(--mono);font-size:0.56rem;font-weight:600;color:var(--terra);text-transform:uppercase;letter-spacing:0.03em}
+.bp-stop-name{font-family:var(--serif);font-size:1.08rem;font-weight:500;color:var(--ink)}
+.bp-stop-name a{color:var(--terra)}
+.bp-expand{display:flex;align-items:center;gap:0.3rem;background:none;border:none;color:var(--gold);font-family:var(--mono);font-size:0.62rem;letter-spacing:0.03em;text-transform:uppercase;font-weight:600;cursor:pointer;padding:0.5rem 1rem 1rem;width:100%;text-align:left}
+.bp-expand .bp-chev{transition:transform 0.2s;font-size:0.75rem}
+.bp-expand.open .bp-chev{transform:rotate(180deg)}
+.bp-panel{max-height:0;overflow:hidden;transition:max-height 0.25s ease}
+.bp-panel.open{max-height:320px}
+.bp-panel-inner{padding:0 1rem 1rem}
+.bp-why-box{background:#FBF3E3;border-radius:9px;padding:0.7rem 0.85rem;margin-bottom:0.55rem}
+.bp-why-lbl{font-family:var(--mono);font-size:0.58rem;font-weight:700;color:var(--gold);text-transform:uppercase;display:block;margin-bottom:0.25rem}
+.bp-why-txt{font-size:0.82rem;color:#3a3a3a;line-height:1.5}
+.bp-about-lbl{font-family:var(--mono);font-size:0.58rem;font-weight:700;color:var(--terra);text-transform:uppercase;display:block;margin-bottom:0.25rem;margin-top:0.5rem}
+.bp-about-txt{font-size:0.82rem;color:var(--fog);line-height:1.5}
+
+.bp-lounge{margin-top:0.6rem;background:linear-gradient(155deg,#3a3a70,#181818);border-radius:16px;padding:1.4rem 1.3rem;position:relative;overflow:hidden}
+.bp-lounge-eyebrow{font-family:var(--mono);font-size:0.58rem;letter-spacing:0.14em;text-transform:uppercase;color:#D4C896;margin-bottom:0.5rem}
+.bp-lounge-title{font-family:var(--serif);font-size:1.15rem;font-style:italic;color:#fff;margin-bottom:0.6rem}
+.bp-lounge-desc{font-size:0.82rem;color:rgba(255,255,255,0.75);line-height:1.5;margin-bottom:0.9rem}
+.bp-lounge-btn{display:inline-block;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.3);color:#fff;font-family:var(--sans);font-size:0.78rem;font-weight:600;padding:0.55rem 1.1rem;border-radius:8px;text-decoration:none}
+
+.letter-card{background:var(--ink);border:1px solid var(--mist);border-radius:12px;padding:1.8rem 1.6rem;margin-top:1.2rem;text-align:center}
+.letter-lbl{font-family:var(--mono);font-size:0.58rem;letter-spacing:0.16em;text-transform:uppercase;color:var(--terra);margin-bottom:1rem}
+.letter-text{font-family:var(--serif);font-style:italic;font-size:1.05rem;color:var(--white);line-height:1.9;white-space:pre-line;max-width:460px;margin:0 auto 0.8rem}
+.letter-sign{font-family:var(--serif);font-style:italic;font-size:1rem;color:var(--terra)}
+
+.bottom-cta{text-align:center;margin-top:2.5rem}
+.bottom-cta a{display:inline-block;background:var(--terra);color:#fff;font-family:var(--sans);font-weight:600;font-size:0.85rem;padding:0.9rem 1.8rem;border-radius:10px;text-decoration:none}
+.loading-msg{text-align:center;color:var(--fog);font-family:var(--mono);font-size:0.75rem;margin-top:3rem}
+.aj-weather{display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.16);border-radius:12px;padding:0.6rem 0.9rem;margin:0 0 1.1rem;font-size:0.82rem;color:#fff}
+.aj-w-ic{font-size:1.25rem}
+.aj-w-note{margin-left:auto;font-family:var(--mono);font-size:0.56rem;letter-spacing:0.05em;text-transform:uppercase;color:var(--gold)}
+.aj-events-day{margin:0.3rem 0 1.2rem;padding:1rem;border-radius:14px;background:linear-gradient(155deg,#3a3a70,#1b1b2b);border:1px solid rgba(184,150,62,0.35)}
+.aj-events-label{font-family:var(--mono);font-size:0.58rem;letter-spacing:0.12em;text-transform:uppercase;color:#D4C896;margin-bottom:0.7rem}
+.aj-event{background:rgba(255,255,255,0.08);border-radius:10px;padding:0.7rem 0.85rem;margin-bottom:0.5rem}
+.aj-ev-match{display:inline-block;font-family:var(--mono);font-size:0.54rem;letter-spacing:0.05em;text-transform:uppercase;color:#181818;background:var(--gold);border-radius:20px;padding:0.12rem 0.55rem;margin-bottom:0.35rem}
+.aj-ev-name{font-family:var(--serif);font-size:1.02rem;color:#fff;line-height:1.25}
+.aj-ev-name a{color:#fff;text-decoration:underline;text-decoration-color:rgba(255,255,255,0.35)}
+.aj-ev-meta{font-size:0.74rem;color:rgba(255,255,255,0.65);margin-top:0.2rem}
+.aj-ev-src{font-size:0.64rem;color:rgba(255,255,255,0.4);margin-top:0.2rem}
+.aj-route-btn{display:block;text-align:center;margin:0.2rem 0 1.2rem;padding:0.7rem 1rem;border-radius:10px;border:1px solid var(--terra);color:#fff;font-size:0.8rem;font-weight:600;text-decoration:none;background:rgba(92,92,168,0.18)}
+.aj-trip-actions{display:flex;gap:0.7rem;justify-content:center;flex-wrap:wrap;margin:0.2rem 0 1.4rem}
+.aj-ghost-btn{background:transparent;border:1px solid var(--terra);color:var(--terra);font-family:var(--sans);font-size:0.8rem;font-weight:600;padding:0.7rem 1.2rem;border-radius:8px;cursor:pointer}
+.aj-events-all{margin:0.6rem 0 1.4rem}
+.aj-events-all h3{font-family:var(--serif);font-style:italic;font-weight:500;font-size:1.25rem;color:#fff;margin-bottom:0.3rem}
+.aj-events-all .aj-sub{font-size:0.78rem;color:rgba(255,255,255,0.55);margin-bottom:0.8rem}
+.aj-events-empty{font-size:0.8rem;color:rgba(255,255,255,0.6);background:rgba(255,255,255,0.05);border:1px dashed rgba(255,255,255,0.2);border-radius:12px;padding:0.9rem 1rem}
+.aj-events-empty a{color:var(--gold)}
+.bp-ticket-date{font-family:var(--mono);font-size:0.54rem;color:var(--fog);margin-top:0.1rem}
+.bp-ticket.active .bp-ticket-date{color:rgba(255,255,255,0.75)}
+.date-row{display:flex;gap:0.8rem;margin-top:0.8rem}
+.date-row label{flex:1;display:flex;flex-direction:column;gap:0.3rem;font-family:var(--mono);font-size:0.58rem;letter-spacing:0.08em;text-transform:uppercase;color:var(--fog);text-align:left}
+.date-row input{padding:0.7rem 0.8rem;border-radius:10px;border:1px solid var(--mist);background:rgba(255,255,255,0.07);color:#fff;font-family:var(--sans);font-size:0.9rem;color-scheme:dark;width:100%}
+.date-hint{margin-top:0.7rem;font-size:0.78rem;color:var(--gold)}
+.aj-price{font-family:var(--mono);font-size:0.62rem;color:var(--gold);background:#FBF3E3;border-radius:20px;padding:0.1rem 0.5rem;margin-left:auto;align-self:flex-start;margin-right:3.2rem}
+.aj-costfeel{display:flex;align-items:center;gap:0.6rem;font-size:0.78rem;color:rgba(255,255,255,0.65);margin:-0.4rem 0 1rem}
+.aj-costfeel b{font-family:var(--mono);color:var(--gold);letter-spacing:0.08em}
+.aj-costfeel em{font-style:normal;color:rgba(255,255,255,0.4);font-size:0.7rem}
+</style>
+</head>
+<body>
+
+<div class="bp-wrap">
+  <div class="top-logo">Ajor<span>in</span></div>
+  <p class="top-note">Shared Discovery Brief</p>
+  <div id="content"><p class="loading-msg">Loading this brief...</p></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+const SUPABASE_URL = 'https://jxjuccgnmzdqkhnhlaki.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_7U6STmfyHYQLGda-BgViYA_bj9PnAFl';
+const sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const iconSvgFor = (type) => {
+  const t = (type || '').toLowerCase();
+  if (t.includes('secret')) return { emoji: '✨', bg: 'linear-gradient(155deg,#F3E3B8,#E8CE7A)' };
+  if (t.includes('shop')) return { emoji: '🛍️', bg: 'linear-gradient(155deg,#F3DCE4,#E8BFCE)' };
+  if (t.includes('coffee') || t.includes('food') || t.includes('eat') || t.includes('restaurant')) return { emoji: '☕', bg: 'linear-gradient(155deg,#F4E3C1,#E8CE95)' };
+  return { emoji: '🚶', bg: 'linear-gradient(155deg,#DEDCF0,#C4C0E8)' };
+};
+
+function placeLink(name, city) {
+  const url = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(name + ' ' + city);
+  return `<a href="${url}" target="_blank" rel="noopener">${name}</a>`;
+}
+
+// ══════ Trip dates, weather, events, calendar ══════
+function ajEsc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function ajFmtDate(iso,long){
+  if(!iso) return '';
+  const d=new Date(iso+'T00:00:00Z');
+  return d.toLocaleDateString('en-US',long?{weekday:'long',month:'long',day:'numeric',timeZone:'UTC'}:{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
+}
+function ajFmtTime(t){
+  if(!t) return '';
+  const p=t.split(':').map(Number); const h=p[0], m=p[1]||0;
+  return ((h%12)||12)+':'+String(m).padStart(2,'0')+' '+(h>=12?'PM':'AM');
+}
+function ajWeatherHTML(w){
+  if(!w) return '';
+  return '<div class="aj-weather"><span class="aj-w-ic">'+w.icon+'</span><span><b>'+ajEsc(w.label)+'</b> \u00b7 '+w.high+'\u00b0/'+w.low+'\u00b0'+w.unit+(w.rain!=null?' \u00b7 '+w.rain+'% rain':'')+'</span>'+(w.wet?'<span class="aj-w-note">Indoor-friendly day</span>':'')+'</div>';
+}
+function ajEventCardHTML(e,showDate){
+  const price=e.price?('From '+(e.price.currency==='USD'?'$':'')+e.price.min+(e.price.currency&&e.price.currency!=='USD'?' '+e.price.currency:'')):'';
+  const when=[showDate?ajFmtDate(e.date):'',ajFmtTime(e.time)].filter(Boolean).join(' \u00b7 ');
+  const link=e.url&&/^https?:\/\//.test(e.url)?e.url:'';
+  return '<div class="aj-event">'+
+    (e.match?'<span class="aj-ev-match">'+ajEsc(e.match)+'</span>':'')+
+    '<div class="aj-ev-name">'+(link?'<a href="'+ajEsc(link)+'" target="_blank" rel="noopener">'+ajEsc(e.name)+'</a>':ajEsc(e.name))+'</div>'+
+    '<div class="aj-ev-meta">'+[when,ajEsc(e.venue),ajEsc(e.category),price].filter(Boolean).join(' \u00b7 ')+'</div></div>';
+}
+function ajDayEventsHTML(day){
+  const evs=(day&&day.events)||[];
+  if(!evs.length) return '';
+  return '<div class="aj-events-day"><div class="aj-events-label">\uD83C\uDF9F\uFE0F Happening today, picked for you</div>'+evs.map(function(e){return ajEventCardHTML(e,false);}).join('')+'<div class="aj-ev-src">Listings via Ticketmaster. Check the event page for current times and prices.</div></div>';
+}
+function ajRouteURL(day,city){
+  const names=((day&&day.stops)||[]).map(function(s){return s.name;}).filter(Boolean);
+  if(names.length<2) return '';
+  const q=function(n){return n+' '+city;};
+  let u='https://www.google.com/maps/dir/?api=1&travelmode=transit&origin='+encodeURIComponent(q(names[0]))+'&destination='+encodeURIComponent(q(names[names.length-1]));
+  if(names.length>2) u+='&waypoints='+encodeURIComponent(names.slice(1,-1).map(q).join('|'));
+  return u;
+}
+function ajRouteButtonHTML(day,city){
+  const u=ajRouteURL(day,city);
+  return u?'<a class="aj-route-btn" href="'+ajEsc(u)+'" target="_blank" rel="noopener">\uD83D\uDDFA\uFE0F Open this day\u2019s route in Google Maps</a>':'';
+}
+function ajICSEsc(s){return String(s||'').replace(/\\/g,'\\\\').replace(/;/g,'\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');}
+function ajFold(line){const out=[];while(line.length>73){out.push(line.slice(0,73));line=' '+line.slice(73);}out.push(line);return out.join('\r\n');}
+function ajCompact(iso){return iso.replace(/-/g,'');}
+function ajNextDay(iso){const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);}
+function ajBuildICS(days,city){
+  const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+Z$/,'Z');
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Ajorin//Trip//EN','CALSCALE:GREGORIAN'];
+  days.forEach(function(d,i){
+    if(!d.date) return;
+    const desc=(d.stops||[]).map(function(s){return '\u2022 '+s.name+(s.why?' \u2014 '+s.why:'');}).join('\n');
+    L.push('BEGIN:VEVENT','UID:ajorin-'+ajCompact(d.date)+'-'+i+'@ajorin.com','DTSTAMP:'+stamp,
+      'DTSTART;VALUE=DATE:'+ajCompact(d.date),'DTEND;VALUE=DATE:'+ajCompact(ajNextDay(d.date)),
+      'SUMMARY:'+ajICSEsc('Ajorin \u00b7 '+city+' day '+(i+1)+(d.theme?': '+d.theme:'')),
+      'DESCRIPTION:'+ajICSEsc(desc),'END:VEVENT');
+    (d.events||[]).forEach(function(e){
+      if(!e.time) return;
+      const hm=e.time.replace(':','')+'00';
+      const h=parseInt(e.time.slice(0,2),10), endH=String((h+2)%24).padStart(2,'0')+e.time.slice(3,5)+'00';
+      L.push('BEGIN:VEVENT','UID:ajorin-ev-'+e.id+'@ajorin.com','DTSTAMP:'+stamp,
+        'DTSTART:'+ajCompact(e.date)+'T'+hm,'DTEND:'+ajCompact(e.date)+'T'+endH,
+        'SUMMARY:'+ajICSEsc(e.name),'LOCATION:'+ajICSEsc(e.venue),'URL:'+(e.url||''),'END:VEVENT');
+    });
+  });
+  L.push('END:VCALENDAR');
+  return L.map(ajFold).join('\r\n');
+}
+function ajDownloadICS(days,city){
+  if(!days||!days.some(function(d){return d.date;})) return;
+  const blob=new Blob([ajBuildICS(days,city)],{type:'text/calendar'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='ajorin-'+String(city).split(',')[0].toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-trip.ics';
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+}
+
+function ajPriceBadge(t){ if(t==null) return ''; return '<span class="aj-price">'+(t===0?'Free':'$'.repeat(t))+'</span>'; }
+function ajCostFeelHTML(day){ const c=day&&day.costFeel; if(!c) return ''; return '<div class="aj-costfeel"><span>Day cost feel</span><b>'+ajEsc(c.symbols)+'</b><em>'+c.priced+' of '+c.total+' stops priced</em></div>'; }
+let dayTabs = [];
+let activeDay = 0;
+let briefCity = '';
+
+function renderTickets() {
+  const el = document.getElementById('ticketRow');
+  el.innerHTML = '';
+  dayTabs.forEach((d, i) => {
+    const t = document.createElement('div');
+    t.className = 'bp-ticket' + (i === activeDay ? ' active' : '');
+    t.innerHTML = `<div class="bp-ticket-day">Day ${String(i+1).padStart(2,'0')}</div><div class="bp-ticket-theme">${d.theme}</div>${d.date ? `<div class="bp-ticket-date">${ajFmtDate(d.date)}</div>` : ''}`;
+    t.onclick = () => { activeDay = i; renderTickets(); renderJourney(); };
+    el.appendChild(t);
+  });
+}
+
+function renderJourney() {
+  const flightEl = document.getElementById('flightNo');
+  if (flightEl) flightEl.textContent = `AJRN · ${briefCity.slice(0,3).toUpperCase()} · D${String(activeDay+1).padStart(2,'0')}`;
+
+  const el = document.getElementById('journey');
+  const day = dayTabs[activeDay];
+  if (!day) { el.innerHTML = ''; return; }
+
+  let html = (day.date ? '<div style="font-family:var(--serif);font-style:italic;font-size:1.15rem;color:#fff;margin-bottom:0.6rem;">' + ajFmtDate(day.date, true) + '</div>' : '') + ajWeatherHTML(day.weather) + ajCostFeelHTML(day);
+  html += '<div style="position:relative;"><div class="bp-journey-track"></div>';
+  day.stops.forEach((s, sIdx) => {
+    const isFinal = sIdx === day.stops.length - 1;
+    const icon = iconSvgFor(s.type);
+    const hasWhy = !!(s.why && s.why.trim());
+    const hasAbout = !!(s.about && s.about.trim());
+    const cardId = `stop-${activeDay}-${sIdx}`;
+    html += `
+      <div class="bp-stop ${isFinal ? 'bp-final' : ''}">
+        <div class="bp-stop-marker"><div class="bp-stop-dot"></div></div>
+        <div class="bp-stop-card">
+          <div class="bp-stop-head">
+            <div class="bp-stop-icon" style="background:${icon.bg};">${icon.emoji}</div>
+            <div><div class="bp-stop-cat">${s.label || s.category || ''}</div><div class="bp-stop-name">${placeLink(s.name, briefCity)}</div></div>
+            ${ajPriceBadge(s.price)}
+          </div>
+          ${(hasWhy || hasAbout) ? `
+          <button class="bp-expand" onclick="toggleExpand(this)"><span class="bp-chev">▾</span> Why We Chose This</button>
+          <div class="bp-panel">
+            <div class="bp-panel-inner">
+              ${hasWhy ? `<div class="bp-why-box"><span class="bp-why-lbl">🎯 Why Ajorin Picked This</span><span class="bp-why-txt">${s.why}</span></div>` : ''}
+              ${hasAbout ? `<span class="bp-about-lbl">About This Place</span><span class="bp-about-txt">${s.about}</span>` : ''}
+            </div>
+          </div>` : ''}
+        </div>
+      </div>`;
+  });
+  html += '</div>' + ajRouteButtonHTML(day, briefCity) + ajDayEventsHTML(day);
+  el.innerHTML = html;
+}
+
+function toggleExpand(btn) {
+  const panel = btn.nextElementSibling;
+  const isOpen = panel.classList.contains('open');
+  btn.classList.toggle('open', !isOpen);
+  panel.classList.toggle('open', !isOpen);
+}
+
+async function loadBrief() {
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('id');
+  const contentEl = document.getElementById('content');
+
+  if (!id) {
+    contentEl.innerHTML = '<p class="loading-msg">No brief ID was provided.</p>';
+    return;
+  }
+
+  const { data, error } = await sbClient
+    .from('shared_briefs')
+    .select('*')
+    .eq('share_id', id)
+    .limit(1);
+
+  if (error || !data || data.length === 0) {
+    contentEl.innerHTML = '<p class="loading-msg">This brief could not be found — it may have expired or the link is incorrect.</p>';
+    return;
+  }
+
+  const brief = data[0];
+  briefCity = brief.city;
+  dayTabs = JSON.parse(brief.day_tabs_json || '[]');
+
+  contentEl.innerHTML = `
+    <div class="bp-pass">
+      <div class="bp-top" style="background-image:url('${brief.city_photo || ''}');">
+        <div class="bp-brand">
+          <div class="bp-logo">Ajor<span>in</span></div>
+          <div class="bp-flightno" id="flightNo">AJRN · ${briefCity.slice(0,3).toUpperCase()} · D01</div>
+        </div>
+        <p class="bp-welcome">👋 ${brief.display_name}'s Discovery Brief for ${briefCity}</p>
+        <div class="bp-route">
+          <div class="bp-route-point"><div class="bp-route-code">YOU</div><div class="bp-route-city">Traveler</div></div>
+          <div class="bp-route-line"><div class="bp-route-track"></div><span class="bp-plane">✈</span><div class="bp-route-track"></div></div>
+          <div class="bp-route-point"><div class="bp-route-code">${briefCity.slice(0,3).toUpperCase()}</div><div class="bp-route-city">${briefCity}</div></div>
+        </div>
+      </div>
+      <div class="bp-perf"></div>
+      <div class="bp-stub">
+        <div class="bp-stub-item"><div class="bp-stub-lbl">Match</div><div class="bp-stub-val">${brief.match_score}%</div></div>
+        <div class="bp-stub-div"></div>
+        <div class="bp-stub-item"><div class="bp-stub-lbl">Picks</div><div class="bp-stub-val">${dayTabs.reduce((n,d)=>n+d.stops.length,0)}</div></div>
+        <div class="bp-stub-div"></div>
+        <div class="bp-stub-item"><div class="bp-stub-lbl">Days</div><div class="bp-stub-val">${dayTabs.length}</div></div>
+      </div>
+    </div>
+
+    <div class="bp-ticket-row" id="ticketRow"></div>
+    <div class="bp-journey" id="journey"></div>
+    ${dayTabs.some(d => d.date) ? `<div class="aj-trip-actions"><button class="aj-ghost-btn" onclick="ajDownloadICS(dayTabs, briefCity)">\uD83D\uDCC5 Add this trip to my calendar</button></div>` : ''}
+
+    <div class="bp-lounge">
+      <div class="bp-lounge-eyebrow">✈ The Departure Lounge</div>
+      <div class="bp-lounge-title">You're not alone here.</div>
+      <div class="bp-lounge-desc">${brief.community_desc}</div>
+      <a href="${brief.community_link}" target="_blank" rel="noopener" class="bp-lounge-btn">${brief.community_name} →</a>
+    </div>
+
+    <div class="letter-card">
+      <div class="letter-lbl">A Letter From ${briefCity}</div>
+      <div class="letter-text">${brief.letter_body}</div>
+      <div class="letter-sign">— ${briefCity}</div>
+    </div>
+
+    <div class="bottom-cta">
+      <a href="onboarding.html">Get Your Own Discovery Brief →</a>
+    </div>
+  `;
+
+  renderTickets();
+  renderJourney();
+}
+
+loadBrief();
+</script>
+
+</body>
+</html>
